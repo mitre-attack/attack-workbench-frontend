@@ -378,7 +378,7 @@ export class ReferenceEditDialogComponent implements OnInit, OnDestroy {
       this.sourceNameControl.setErrors({ nonUnique: true });
 
     // cannot contain special characters
-    if (/[~`!@#$%^&*+=[\]';{}()|"<>?]/g.test(sourceName))
+    if (/[~`!@#$%^&*+=[\]';{}()|"<>?:]/g.test(sourceName))
       this.sourceNameControl.setErrors({ specialCharacter: true });
 
     return of(sourceName);
