@@ -55,4 +55,20 @@ describe('ReferenceEditDialogComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('rejects source names containing colons', () => {
+    component.references$ = [];
+
+    component.validate('Example: 2026').subscribe();
+
+    expect(component.sourceNameControl.hasError('specialCharacter')).toBe(true);
+  });
+
+  it('accepts source names without special characters', () => {
+    component.references$ = [];
+
+    component.validate('Example 2026').subscribe();
+
+    expect(component.sourceNameControl.errors).toBeNull();
+  });
 });
