@@ -1331,14 +1331,31 @@ describe('ReleaseTrackPageComponent', () => {
       );
     });
 
-    it('uses the selected member even when a staged baseline exists', () => {
-      const fetch = vi
-        .spyOn(component as any, 'fetchObjectVersion')
-        .mockImplementation((_id, modified) => of({ modified }));
-      component.onDiff(candidate, component.getDiffOptions(candidate)[1]);
-      expect(fetch).toHaveBeenCalledWith(objectRef, memberModified);
-      expect(fetch).not.toHaveBeenCalledWith(objectRef, stagedModified);
-    });
+    it.each([
+      ['staged', stagedModified],
+      ['member', memberModified],
+    ])(
+      'uses the selected %s revision as the candidate relationship baseline',
+      (kind, modified) => {
+        vi.spyOn(component as any, 'fetchObjectVersion').mockImplementation(
+          (_id, modified) => of({ modified })
+        );
+        const option = component
+          .getDiffOptions(candidate)
+          .find(entry => entry.kind === kind)!;
+        component.onDiff(candidate, option);
+        expect(mockDialog.open).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            data: expect.objectContaining({
+              object: [{ modified: candidateModified }, { modified }],
+              relationshipCreatedBefore: undefined,
+              relationshipAddedAfter: modified,
+            }),
+          })
+        );
+      }
+    );
 
     it('does not substitute latest when a historical version is missing or fails', () => {
       const fetch = vi
