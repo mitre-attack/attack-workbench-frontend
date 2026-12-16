@@ -15,6 +15,10 @@ import { NavigationEnd, Router } from '@angular/router';
 import { EditorService } from './services/editor/editor.service';
 import { Theme } from './utils/globals';
 import { AppConfigService } from './services/config/app-config.service';
+import {
+  INSTANCE_BANNER_COLORS,
+  InstanceBannerService,
+} from './services/config/instance-banner.service';
 
 @Component({
   selector: 'app-root',
@@ -33,6 +37,7 @@ export class AppComponent {
 
   public theme;
   public alertStatus;
+  public readonly instanceBannerColors = INSTANCE_BANNER_COLORS;
 
   public get sidebarOpened() {
     return this.sidebarService.opened && this.editorService.sidebarEnabled;
@@ -45,7 +50,8 @@ export class AppComponent {
     private editorService: EditorService,
     private router: Router,
     private configService: AppConfigService,
-    private logger: NGXLogger
+    private logger: NGXLogger,
+    public instanceBannerService: InstanceBannerService
   ) {
     // Note: this isn't used directly, but it MUST be imported to work properly
 

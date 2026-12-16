@@ -44,6 +44,13 @@
   mat-drawer {
     border-left: none !important;
   }
+  .instance-banner {
+    padding: 6px 16px;
+    color: #171717;
+    font-weight: 600;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
   .banner {
     display: flex;
     justify-content: center;
