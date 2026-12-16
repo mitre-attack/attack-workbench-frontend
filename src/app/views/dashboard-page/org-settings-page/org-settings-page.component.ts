@@ -1,6 +1,13 @@
-import { Component, OnInit } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize, forkJoin } from 'rxjs';
 import { Identity } from 'src/app/classes/stix/identity';
+import {
+  INSTANCE_BANNER_COLORS,
+  INSTANCE_BANNER_MAX_LENGTH,
+  InstanceBannerService,
+  InstanceBannerSettings,
+} from 'src/app/services/config/instance-banner.service';
 import {
   MitreIdentityWrites,
   Namespace,
@@ -22,6 +29,15 @@ export class OrgSettingsPageComponent implements OnInit {
   public organizationNamespace: Namespace;
   public mitreIdentityWrites: MitreIdentityWrites;
   private savedMitreIdentityWritesEnabled: boolean;
+  public banner: InstanceBannerSettings;
+  public readonly bannerColors = Object.keys(INSTANCE_BANNER_COLORS);
+  public readonly bannerMaxLength = INSTANCE_BANNER_MAX_LENGTH;
+  public bannerLoadFailed = false;
+  public bannerSaving = false;
+  public bannerSaveFailed = false;
+  public bannerSaved = false;
+  private savedBanner: InstanceBannerSettings;
+  private readonly destroyRef = inject(DestroyRef);
   public idRegex = `^([A-Za-z])*$`;
   public rangeRegex = `^([0-9]){1,4}$`;
 
@@ -65,9 +81,25 @@ export class OrgSettingsPageComponent implements OnInit {
     );
   }
 
-  constructor(private restAPIConnector: RestApiConnectorService) {}
+  public get canSaveBanner(): boolean {
+    return (
+      !!this.banner &&
+      !this.bannerSaving &&
+      (!this.banner.enabled || this.banner.message.trim().length > 0) &&
+      this.banner.message.length <= this.bannerMaxLength &&
+      (this.banner.enabled !== this.savedBanner.enabled ||
+        this.banner.message !== this.savedBanner.message ||
+        this.banner.color !== this.savedBanner.color)
+    );
+  }
+
+  constructor(
+    private restAPIConnector: RestApiConnectorService,
+    private instanceBannerService: InstanceBannerService
+  ) {}
 
   ngOnInit(): void {
+    this.loadBanner();
     const idSub = forkJoin({
       identity: this.restAPIConnector.getOrganizationIdentity(),
       identities: this.restAPIConnector.getAllIdentities(),
@@ -104,6 +136,39 @@ export class OrgSettingsPageComponent implements OnInit {
           };
         },
         complete: () => namespaceSub.unsubscribe(),
+      });
+  }
+
+  public loadBanner(): void {
+    this.bannerLoadFailed = false;
+    this.instanceBannerService
+      .getSettings()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: settings => {
+          this.savedBanner = settings;
+          this.banner = { ...settings };
+        },
+        error: () => (this.bannerLoadFailed = true),
+      });
+  }
+
+  public saveBanner(): void {
+    if (!this.canSaveBanner) return;
+
+    this.bannerSaving = true;
+    this.bannerSaved = false;
+    this.bannerSaveFailed = false;
+    this.instanceBannerService
+      .saveSettings({ ...this.banner })
+      .pipe(finalize(() => (this.bannerSaving = false)))
+      .subscribe({
+        next: settings => {
+          this.savedBanner = settings;
+          this.banner = { ...settings };
+          this.bannerSaved = true;
+        },
+        error: () => (this.bannerSaveFailed = true),
       });
   }
 

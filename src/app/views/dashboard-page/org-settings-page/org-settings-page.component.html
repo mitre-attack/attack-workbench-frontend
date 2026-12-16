@@ -187,6 +187,67 @@
       </div>
     </div>
   </div>
+  <div class="view-page grid spacing-20">
+    <h2>Instance Banner</h2>
+    @if (banner; as settings) {
+      <form class="instance-banner-form" (ngSubmit)="saveBanner()">
+        <mat-slide-toggle
+          name="bannerEnabled"
+          [(ngModel)]="settings.enabled"
+          [disabled]="bannerSaving">
+          Show instance banner
+        </mat-slide-toggle>
+        <mat-form-field appearance="outline">
+          <mat-label>Banner message</mat-label>
+          <textarea
+            matInput
+            class="instance-banner-message"
+            rows="2"
+            name="bannerMessage"
+            [(ngModel)]="settings.message"
+            [maxlength]="bannerMaxLength"
+            [required]="settings.enabled"
+            [disabled]="bannerSaving"></textarea>
+          <mat-hint>Use a second line to add a notice.</mat-hint>
+          <mat-hint align="end">
+            {{ settings.message.length }}/{{ bannerMaxLength }}
+          </mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Background color</mat-label>
+          <mat-select
+            name="bannerColor"
+            [(ngModel)]="settings.color"
+            [disabled]="bannerSaving">
+            @for (color of bannerColors; track color) {
+              <mat-option [value]="color">{{ color | titlecase }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <div>
+          <button mat-stroked-button type="submit" [disabled]="!canSaveBanner">
+            {{ bannerSaving ? 'Saving…' : 'Save banner' }}
+          </button>
+        </div>
+        @if (bannerSaved) {
+          <div role="status">Banner settings saved.</div>
+        }
+        @if (bannerSaveFailed) {
+          <div role="alert">Could not save banner settings. Try again.</div>
+        }
+      </form>
+    } @else if (bannerLoadFailed) {
+      <div role="alert">Could not load banner settings.</div>
+      <div>
+        <button mat-stroked-button type="button" (click)="loadBanner()">
+          Retry
+        </button>
+      </div>
+    } @else {
+      <app-loading-overlay
+        message="loading instance banner settings"></app-loading-overlay>
+    }
+  </div>
   <ng-template #loadingIdentity>
     <app-loading-overlay
       message="loading organization identity"></app-loading-overlay>

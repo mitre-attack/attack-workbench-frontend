@@ -14,6 +14,15 @@
           (onLogin)="login()"
           (onLogout)="logout()"
           (onRegister)="register()"></app-header>
+        @if (instanceBannerService.banner$ | async; as banner) {
+          <div
+            class="instance-banner"
+            role="region"
+            aria-label="Instance banner"
+            [style.background-color]="instanceBannerColors[banner.color]">
+            {{ banner.message }}
+          </div>
+        }
         <app-toolbar
           (onToggleTheme)="toggleTheme()"
           (onScrollTop)="scrollToTop()"></app-toolbar>

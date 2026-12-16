@@ -10,6 +10,18 @@ hr {
   margin-bottom: 30px;
 }
 
+.instance-banner-form {
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.instance-banner-message {
+  max-height: 6rem;
+  overflow-y: auto;
+  resize: vertical;
+}
+
 .mitre-identity-write-setting {
   align-items: center;
   display: flex;
