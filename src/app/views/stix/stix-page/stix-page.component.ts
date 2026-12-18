@@ -9,7 +9,8 @@ import {
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, NavigationEnd } from '@angular/router';
 
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, Subscription, catchError, forkJoin, map, of } from 'rxjs';
+import { LibraryHistoryService } from 'src/app/services/connectors/rest-api/library-history.service';
 import {
   DetectionStrategy,
   Note,
@@ -25,12 +26,16 @@ import { MultipleChoiceDialogComponent } from 'src/app/components/multiple-choic
 import { SaveDialogComponent } from 'src/app/components/save-dialog/save-dialog.component';
 import { RestApiConnectorService } from 'src/app/services/connectors/rest-api/rest-api-connector.service';
 import { EditorService } from 'src/app/services/editor/editor.service';
+import { SidebarService } from 'src/app/services/sidebar/sidebar.service';
 import { TitleService } from 'src/app/services/title/title.service';
 import { CollectionViewComponent } from '../collection/collection-view/collection-view.component';
 import { MarkingDefinitionViewComponent } from '../marking-definition-view/marking-definition-view.component';
 import { StixViewConfig } from '../stix-view-page';
 import { BreadcrumbService } from 'src/app/services/helpers/breadcrumb.service';
-import { AttackTypeToClass } from 'src/app/utils/class-mappings';
+import {
+  AttackTypeToClass,
+  StixTypeToClass,
+} from 'src/app/utils/class-mappings';
 import { StixJsonDialogComponent } from 'src/app/components/stix-json-dialog/stix-json-dialog.component';
 
 @Component({
@@ -44,6 +49,13 @@ export class StixPageComponent implements OnInit, OnDestroy {
   public initialVersion: VersionNumber;
   public objectType: string;
   private objectID: string;
+  private loadGeneration = 0;
+  private inspectionRequest?: Subscription;
+  inspectionLabel = '';
+  inspectionProtected = false;
+  get inspecting(): boolean {
+    return this.route.snapshot.data?.exactInspection === true;
+  }
   private oldAnalytics = new Set<string>();
   private routerEvents;
   private saveSubscription;
@@ -64,6 +76,8 @@ export class StixPageComponent implements OnInit, OnDestroy {
     private restApiService: RestApiConnectorService,
     private breadcrumbService: BreadcrumbService,
     private editorService: EditorService,
+    private sidebar: SidebarService,
+    private library: LibraryHistoryService,
     private dialog: MatDialog,
     private titleService: TitleService
   ) {}
@@ -75,6 +89,13 @@ export class StixPageComponent implements OnInit, OnDestroy {
    * @returns {StixViewConfig} the built config
    */
   public buildConfig(): StixViewConfig {
+    if (this.inspecting)
+      return {
+        mode: 'view',
+        object: this.objects[0],
+        editable: false,
+        sidebarControl: 'disable',
+      };
     return {
       mode:
         this.objectType !== 'relationship' && this.editorService.editing
@@ -85,6 +106,7 @@ export class StixPageComponent implements OnInit, OnDestroy {
   }
 
   private save() {
+    if (this.inspecting) return;
     if (this.objectType == 'collection') {
       // pass into collection property component
       this.collectionViewComponent.validate();
@@ -142,6 +164,7 @@ export class StixPageComponent implements OnInit, OnDestroy {
   }
 
   private delete() {
+    if (this.inspecting) return;
     const prompt = this.dialog.open(DeleteDialogComponent, {
       maxWidth: '35em',
       disableClose: true,
@@ -278,6 +301,12 @@ export class StixPageComponent implements OnInit, OnDestroy {
    * @memberof StixPageComponent
    */
   private loadObjects(): void {
+    const generation = ++this.loadGeneration;
+    this.sidebar.membershipObject.set(null);
+    if (this.inspecting) {
+      this.loadInspection();
+      return;
+    }
     this.objectType = this.router.url.split('/')[1];
     const objectStixID = this.route.snapshot.params['id'];
     const objectModified = this.route.snapshot.params['modified'];
@@ -353,12 +382,21 @@ export class StixPageComponent implements OnInit, OnDestroy {
         objects$ = this.restApiService.getRelationship(objectStixID);
       const subscription = objects$.subscribe({
         next: result => {
+          if (generation !== this.loadGeneration) return;
           this.updateBreadcrumbs(result, this.objectType);
           this.objects = result;
           if (objectModified)
             this.objects = this.objects.filter(
               x => x.modified.toISOString() == objectModified
             ); //filter to just the object with that date
+          if (
+            !this.editorService.editing &&
+            !['collection', 'identity', 'marking-definition'].includes(
+              this.objectType
+            )
+          ) {
+            this.sidebar.membershipObject.set(this.objects[0] ?? null);
+          }
           if (this.objects.length > 0)
             this.initialVersion = new VersionNumber(
               this.objects[0].version.toString()
@@ -420,7 +458,61 @@ export class StixPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  private loadInspection(): void {
+    const { type, id, modified, edit } = this.route.snapshot.params;
+    this.inspectionRequest?.unsubscribe();
+    this.objectType = type;
+    this.objects = undefined;
+    this.inspectionLabel = '';
+    this.inspectionProtected = false;
+    if (!Object.prototype.hasOwnProperty.call(AttackTypeToClass, type)) {
+      this.objects = [];
+      return;
+    }
+    this.inspectionRequest = forkJoin({
+      doc: this.library.inspect(id, modified, edit),
+      head: this.library.current(type, id).pipe(catchError(() => of(null))),
+    })
+      .pipe(
+        map(({ doc, head }) => {
+          const Model = AttackTypeToClass[type];
+          if (
+            !doc ||
+            doc.stix.id !== id ||
+            StixTypeToClass[doc.stix.type] !== Model
+          )
+            throw new Error('Unexpected object type or ID');
+          const object =
+            Model === Software
+              ? new Software(doc.stix.type as 'tool' | 'malware', doc)
+              : new Model(doc);
+          return { object, doc, head };
+        })
+      )
+      .subscribe({
+        next: ({ object, doc, head }) => {
+          this.objects = [object];
+          this.inspectionLabel = !head
+            ? 'Inspecting a saved revision'
+            : head.stix.modified !== doc.stix.modified
+              ? 'Inspecting an older revision'
+              : head.workspace?.edit_number !== doc.workspace?.edit_number
+                ? 'Inspecting an older edit'
+                : 'Inspecting the current revision head';
+          this.inspectionProtected = doc.revision_protected === true;
+          this.sidebar.membershipObject.set(object);
+          this.updateBreadcrumbs(this.objects, type);
+        },
+        error: () => {
+          this.objects = [];
+        },
+      });
+  }
+
   ngOnDestroy() {
+    this.inspectionRequest?.unsubscribe();
+    this.loadGeneration++;
+    this.sidebar.membershipObject.set(null);
     this.saveSubscription.unsubscribe();
     this.deleteSubscription.unsubscribe();
     this.reloadSubscription.unsubscribe();

@@ -25,6 +25,7 @@ import { Technique } from 'src/app/classes/stix/technique';
 import { ReleaseTracksConnectorService } from 'src/app/services/connectors/rest-api/release-tracks.service';
 import { RestApiConnectorService } from 'src/app/services/connectors/rest-api/rest-api-connector.service';
 import { EditorService } from 'src/app/services/editor/editor.service';
+import { SidebarService } from 'src/app/services/sidebar/sidebar.service';
 import { WorkflowStatusDialogComponent } from 'src/app/components/workflow-status-dialog/workflow-status-dialog.component';
 import {
   WORKFLOW_STATUS_OPTIONS,
@@ -74,6 +75,7 @@ export class NamePropertyComponent implements OnChanges, OnInit {
 
   public get showWorkflowControl(): boolean {
     return (
+      !this.editorService.inspecting &&
       this.config.mode === 'view' &&
       this.object instanceof StixObject &&
       !['collection', 'identity'].includes(this.object.attackType)
@@ -107,6 +109,7 @@ export class NamePropertyComponent implements OnChanges, OnInit {
   constructor(
     private dialog: MatDialog,
     private editorService: EditorService,
+    public sidebar: SidebarService,
     private restAPIService: RestApiConnectorService,
     private releaseTracksService: ReleaseTracksConnectorService,
     public snackbar: MatSnackBar

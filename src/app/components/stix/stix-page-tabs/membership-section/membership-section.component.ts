@@ -9,8 +9,8 @@ import {
   Output,
   SimpleChanges,
 } from '@angular/core';
-import { Subject } from 'rxjs';
-import { finalize, takeUntil } from 'rxjs/operators';
+import { Observable, Subject } from 'rxjs';
+import { finalize, map, takeUntil } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 
@@ -39,6 +39,7 @@ interface SelectedRelease {
 export class MembershipSectionComponent
   implements OnInit, OnChanges, OnDestroy
 {
+  @Input() drawer = false;
   @Input() config: any;
   @Input() object: any;
 
@@ -51,6 +52,26 @@ export class MembershipSectionComponent
   loadError: string | null = null;
   addError: string | null = null;
   private loadedObjectRef: string | null = null;
+  revisionProtected: boolean | null = null;
+  private readonly selectionChanged$ = new Subject<void>();
+
+  get editNumber(): number | undefined {
+    return this.membershipObject?.workspace?.edit_number;
+  }
+
+  get selectedModified(): string {
+    const value =
+      this.membershipObject?.stix?.modified ?? this.membershipObject?.modified;
+    return value instanceof Date ? value.toISOString() : String(value ?? '');
+  }
+
+  private get selectionKey(): string {
+    return JSON.stringify([
+      this.objectRef,
+      this.selectedModified,
+      this.editNumber,
+    ]);
+  }
 
   private selectedReleases = new Map<string, SelectedRelease>();
 
@@ -74,14 +95,13 @@ export class MembershipSectionComponent
       return;
     }
 
-    const currentObjectRef = this.objectRef;
-
-    if (currentObjectRef && currentObjectRef !== this.loadedObjectRef) {
+    if (this.selectionKey !== this.loadedObjectRef) {
       this.loadMembershipData();
     }
   }
 
   ngOnDestroy(): void {
+    this.selectionChanged$.complete();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -107,6 +127,14 @@ export class MembershipSectionComponent
     return this.selectedReleaseCount > 0;
   }
 
+  get canEnroll(): boolean {
+    return this.authenticationService.isAuthorized([
+      Role.EDITOR,
+      Role.TEAM_LEAD,
+      Role.ADMIN,
+    ]);
+  }
+
   get canViewReleaseTrackDashboard(): boolean {
     return this.authenticationService.isAuthorized([
       Role.TEAM_LEAD,
@@ -117,6 +145,10 @@ export class MembershipSectionComponent
   loadMembershipData(): void {
     const objectRef = this.objectRef;
 
+    if (this.loading && this.loadedObjectRef === this.selectionKey) return;
+    this.selectionChanged$.next();
+    this.loadedObjectRef = this.selectionKey;
+    this.revisionProtected = null;
     if (!objectRef) {
       this.memberships = [];
 
@@ -126,27 +158,37 @@ export class MembershipSectionComponent
       return;
     }
 
-    if (this.loading && this.loadedObjectRef === objectRef) {
-      return;
-    }
-
-    this.loadedObjectRef = objectRef;
+    this.memberships = [];
     this.loading = true;
     this.loadError = null;
     this.addError = null;
     this.selectedReleases = new Map<string, SelectedRelease>();
 
-    this.membershipData
-      .loadMemberships(objectRef, this.membershipObject, this.config)
+    const read$: Observable<{
+      tracks: MembershipTrack[];
+      protection: boolean | null;
+    }> =
+      this.editNumber !== undefined
+        ? this.membershipData.loadNumberedMembership(
+            objectRef,
+            this.selectedModified,
+            this.editNumber
+          )
+        : this.membershipData
+            .loadMemberships(objectRef, this.membershipObject, this.config)
+            .pipe(map(tracks => ({ tracks, protection: null })));
+    read$
       .pipe(
+        takeUntil(this.selectionChanged$),
         takeUntil(this.destroy$),
         finalize(() => {
           this.loading = false;
         })
       )
       .subscribe({
-        next: tracks => {
+        next: ({ tracks, protection }) => {
           this.memberships = tracks;
+          this.revisionProtected = protection;
         },
         error: error => {
           console.error('Unable to load release-track membership', error);
@@ -161,14 +203,24 @@ export class MembershipSectionComponent
   addToReleaseTrack(): void {
     const objectRef = this.objectRef;
 
-    if (!objectRef || !this.canViewReleaseTrackDashboard) {
+    const modified = this.selectedModified;
+    const editNumber = this.editNumber;
+    const key = this.selectionKey;
+    if (
+      !objectRef ||
+      !modified ||
+      !this.canEnroll ||
+      this.addingToTrack ||
+      this.loading ||
+      this.loadError
+    ) {
       return;
     }
 
     this.addError = null;
     this.releaseTracksConnector
       .listReleaseTracks({ type: ReleaseTrackType.Standard })
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntil(this.selectionChanged$), takeUntil(this.destroy$))
       .subscribe({
         next: response => {
           const membershipIds = new Set(
@@ -192,9 +244,11 @@ export class MembershipSectionComponent
             .open(MultipleChoiceDialogComponent, {
               maxWidth: '35em',
               data: {
-                title: 'Add to a release track',
-                description:
-                  'Choose the standard release track to add this object to.',
+                title:
+                  editNumber === undefined
+                    ? 'Enroll revision in track'
+                    : 'Enroll edit in track',
+                description: `Choose a standard track for ${editNumber === undefined ? 'the revision' : 'Edit ' + (editNumber - 1) + ' of the revision'} modified ${modified}. The track’s conflict and automatic promotion rules apply.`,
                 choices: tracks.map(track => ({
                   label: track.name ?? track.title ?? 'Release Track',
                   value: String(track.track_id ?? track.id),
@@ -203,10 +257,15 @@ export class MembershipSectionComponent
               },
             })
             .afterClosed()
-            .pipe(takeUntil(this.destroy$))
+            .pipe(takeUntil(this.selectionChanged$), takeUntil(this.destroy$))
             .subscribe(trackId => {
-              if (trackId) {
-                this.enrollInTrack(String(trackId), objectRef);
+              if (trackId && this.selectionKey === key) {
+                this.enrollInTrack(
+                  String(trackId),
+                  objectRef,
+                  modified,
+                  editNumber
+                );
               }
             });
         },
@@ -217,13 +276,25 @@ export class MembershipSectionComponent
       });
   }
 
-  private enrollInTrack(trackId: string, objectRef: string): void {
+  private enrollInTrack(
+    trackId: string,
+    objectRef: string,
+    modified: string,
+    editNumber?: number
+  ): void {
     this.addingToTrack = true;
     this.addError = null;
 
     this.releaseTracksConnector
-      .addCandidates(trackId, [objectRef])
+      .addCandidates(trackId, [
+        {
+          id: objectRef,
+          modified,
+          ...(editNumber === undefined ? {} : { edit_number: editNumber }),
+        },
+      ])
       .pipe(
+        takeUntil(this.selectionChanged$),
         takeUntil(this.destroy$),
         finalize(() => {
           this.addingToTrack = false;
@@ -233,7 +304,10 @@ export class MembershipSectionComponent
         next: () => this.loadMembershipData(),
         error: error => {
           console.error('Unable to add object to release track', error);
-          this.addError = 'The object could not be added to the release track.';
+          this.addError =
+            error?.status === 409
+              ? 'Enrollment conflicts with an existing selection. Refresh Tracks & Lineage before trying again.'
+              : 'Could not confirm enrollment. Refresh Tracks & Lineage to check the selection.';
         },
       });
   }

@@ -52,6 +52,35 @@ export class MembershipSectionDataService {
     private readonly releaseTracksConnector: ReleaseTracksConnectorService
   ) {}
 
+  public loadNumberedMembership(
+    objectRef: string,
+    modified: string,
+    editNumber: number
+  ) {
+    const url = `${this.apiUrl}/attack-objects/${encodeURIComponent(objectRef)}/modified/${encodeURIComponent(modified)}/edits/${editNumber}`;
+    return forkJoin({
+      edit: this.http.get<any>(url, { params: { includeProtection: true } }),
+      metadata: this.releaseTracksConnector
+        .listReleaseTracks({ limit: 100, offset: 0 })
+        .pipe(catchError(() => of(null))),
+    }).pipe(
+      map(({ edit, metadata }) => {
+        const refs = this.extractMemberships(edit, null);
+        return {
+          tracks: this.buildTracks(
+            this.normalizeReleaseTrackList(metadata),
+            refs,
+            objectRef
+          ),
+          protection:
+            typeof edit.revision_protected === 'boolean'
+              ? edit.revision_protected
+              : null,
+        };
+      })
+    );
+  }
+
   public loadMemberships(
     objectRef: string,
     objectInput: any,

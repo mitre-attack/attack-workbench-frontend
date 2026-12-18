@@ -69,4 +69,21 @@ describe('HistoryTimelineComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+  it('describes same-revision changes instead of calling every edit a creation', () => {
+    const stamp = new Date('2026-01-01T00:00:00Z');
+    const make = (n: number, description: string) => ({
+      name: 'Example',
+      created: stamp,
+      modified: stamp,
+      workspace: { edit_number: n },
+      description,
+      version: { compareTo: () => 0 },
+    });
+    component['parseHistory']([make(2, 'violet'), make(1, 'amber')] as any, []);
+    expect(component.historyEvents.map(e => e.description)).toEqual([
+      'Description edited',
+      'Example was created',
+    ]);
+    expect(component.historyEvents[0].prior_sdo?.workspace.edit_number).toBe(1);
+  });
 });

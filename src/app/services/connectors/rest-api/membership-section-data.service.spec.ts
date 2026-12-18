@@ -112,6 +112,24 @@ describe('MembershipSectionDataService', () => {
     );
   });
 
+  it('requests the exact edit and does not borrow membership from the latest revision', async () => {
+    httpClient.get.mockReturnValue(
+      of({ workspace: { edit_number: 1 }, revision_protected: true })
+    );
+    const modified = '2026-01-01T00:00:00.000Z';
+    const result = await firstValueFrom(
+      service.loadNumberedMembership(objectRef, modified, 1)
+    );
+    expect(httpClient.get).toHaveBeenCalledTimes(1);
+    expect(httpClient.get).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `/modified/${encodeURIComponent(modified)}/edits/1`
+      ),
+      { params: { includeProtection: true } }
+    );
+    expect(result).toEqual({ tracks: [], protection: true });
+  });
+
   it('uses all object revisions to date the latest status change', async () => {
     releaseTracksConnector.listReleasesForObject.mockReturnValue(
       of({ data: [] })

@@ -1,5 +1,15 @@
 .stix-page-wrapper {
   padding-bottom: 50px;
+  .inspection-notice {
+    text-align: center;
+    color: #0d2f4f; // MITRE Navy
+    padding: 0.65rem 1rem;
+    background: #87deff; // MITRE Light Blue, informational surface
+    a {
+      color: inherit;
+      margin-inline-start: 0.5rem;
+    }
+  }
   .nothing-here {
     .shrug {
       margin-right: 3ex;

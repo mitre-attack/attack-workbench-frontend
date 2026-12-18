@@ -1,5 +1,6 @@
 @use '../../../../../style/globals';
 @use '../../../../../style/colors';
+@use '../drawer-row';
 
 .history-timeline {
   h3 {
@@ -19,24 +20,21 @@
     }
   }
   .history-event {
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 16px;
-    height: fit-content !important;
+    @include drawer-row.layout;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
     .history-event-content {
-      display: flex;
-      flex-direction: column;
-      flex: auto;
-      box-sizing: border-box;
-      overflow: hidden;
-      padding-left: 16px;
+      display: grid;
+      gap: 2px;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
     }
-    .hide-overflow {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      display: block;
-      box-sizing: border-box;
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
     }
     &:hover {
       .dark & {

@@ -7,6 +7,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { supportsObjectHistory } from 'src/app/views/stix/object-history-location';
 import { ValidationData } from 'src/app/classes/serializable';
 import { AuthenticationService } from 'src/app/services/connectors/authentication/authentication.service';
 import { EditorService } from 'src/app/services/editor/editor.service';
@@ -24,7 +25,6 @@ import { ObjectStatusComponent } from '../object-status/object-status.component'
 export class ToolbarComponent {
   @Input() public canScroll: boolean;
   @Output() public onToggleTheme = new EventEmitter();
-  @Output() public onToggleSidebar = new EventEmitter();
   @Output() public onScrollTop = new EventEmitter();
 
   @ViewChild(ObjectStatusComponent) public objectStatus?: ObjectStatusComponent;
@@ -62,12 +62,20 @@ export class ToolbarComponent {
   }
 
   constructor(
-    private sidebarService: SidebarService,
+    public sidebarService: SidebarService,
     private editorService: EditorService,
     private authenticationService: AuthenticationService,
     public websiteIntegrationService: WebsiteIntegrationService,
     private router: Router
   ) {}
+
+  public get inspecting(): boolean {
+    return this.editorService.inspecting;
+  }
+
+  public get historyAvailable(): boolean {
+    return !this.editing && supportsObjectHistory(this.router.url);
+  }
 
   public startEditing() {
     this.editorService.startEditing();
@@ -96,10 +104,6 @@ export class ToolbarComponent {
   // emit a toggle theme event
   public emitToggleTheme() {
     this.onToggleTheme.emit();
-  }
-  //toggle sidebar
-  public toggleSidebar() {
-    this.sidebarService.opened = !this.sidebarService.opened;
   }
   // emit scroll to top event
   public emitScrollTop() {

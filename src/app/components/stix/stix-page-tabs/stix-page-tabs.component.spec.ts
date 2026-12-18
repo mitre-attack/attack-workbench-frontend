@@ -21,8 +21,6 @@ import { StixPageTabsComponent } from './stix-page-tabs.component';
       [detailsFields]="['description']"
       [detailsTemplate]="board"
       detailsLabel="Board"
-      [showHistory]="false"
-      [showMembership]="false"
       [showNotes]="false"
       [customTabs]="[
         { label: 'Releases', template: releases, diffFields: ['release'] },
@@ -79,6 +77,31 @@ describe('StixPageTabsComponent', () => {
         '[role="tabpanel"].mat-mdc-tab-body-active'
       ).textContent
     ).toContain('Board contents');
+    fixture.destroy();
+  });
+
+  it('keeps the arrow limits and edge fades aligned with native scrolling', () => {
+    const fixture = TestBed.createComponent(TabsHostComponent);
+    fixture.detectChanges();
+    const group = fixture.nativeElement.querySelector('.stix-page-tabs');
+    const strip = group.querySelector('.mat-mdc-tab-label-container');
+    Object.defineProperty(group, 'clientWidth', { value: 300 });
+    Object.defineProperty(strip, 'clientWidth', { value: 200 });
+    Object.defineProperty(strip, 'scrollWidth', { value: 500 });
+    for (const offset of [0, 150, 300]) {
+      strip.scrollLeft = offset;
+      strip.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.previous').disabled).toBe(
+        offset === 0
+      );
+      expect(fixture.nativeElement.querySelector('.next').disabled).toBe(
+        offset === 300
+      );
+      const wrapper = group.parentElement;
+      expect(wrapper.classList.contains('more-left')).toBe(offset > 0);
+      expect(wrapper.classList.contains('more-right')).toBe(offset < 300);
+    }
     fixture.destroy();
   });
 

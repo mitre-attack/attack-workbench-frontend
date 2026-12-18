@@ -97,6 +97,7 @@ describe('MembershipSectionComponent', () => {
       object: {
         stixID: 'attack-pattern--063b5b92-5361-481a-9c3f-95492ed9a2d8',
         name: 'Service Stop',
+        modified: '2026-01-01T00:00:00.000Z',
         type: 'attack-pattern',
       },
     };
@@ -119,6 +120,27 @@ describe('MembershipSectionComponent', () => {
       'attack-pattern--063b5b92-5361-481a-9c3f-95492ed9a2d8',
       component.membershipObject,
       component.config
+    );
+  });
+
+  it('shows revision protection even when the selected edit has no memberships', () => {
+    membershipDataService.loadNumberedMembership = vi.fn(() =>
+      of({ tracks: [], protection: true })
+    );
+    component.object = {
+      stix: { id: component.objectRef, modified: '2026-04-01T00:00:00.000Z' },
+      workspace: { edit_number: 1 },
+    };
+    component.loadMembershipData();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No track currently selects this edit.'
+    );
+    expect(fixture.nativeElement.textContent).toContain(
+      'This revision is protected'
+    );
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'This object is not in any release tracks yet.'
     );
   });
 
@@ -290,7 +312,33 @@ describe('MembershipSectionComponent', () => {
     expect(fixture.nativeElement.textContent).toContain(
       'This object is not in any release tracks yet.'
     );
-    expect(fixture.nativeElement.textContent).toContain('Add to Release Track');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Enroll revision in track'
+    );
+  });
+
+  it('shows the display number but enrolls the exact stored edit', () => {
+    const id = component.objectRef;
+    const modified = '2026-04-01T00:00:00.000Z';
+    component.object = {
+      stix: { id, modified },
+      workspace: { edit_number: 3 },
+    };
+    component.memberships = [];
+    releaseTracksConnector.listReleaseTracks.mockReturnValue(
+      of({ data: [membershipTracks[0]] })
+    );
+    dialog.open.mockReturnValue({
+      afterClosed: () => of(membershipTracks[0].id),
+    });
+    releaseTracksConnector.addCandidates.mockReturnValue(of({}));
+    vi.spyOn(component, 'loadMembershipData').mockReturnValue(undefined);
+    component.addToReleaseTrack();
+    expect(dialog.open.mock.calls[0][1].data.description).toContain('Edit 2');
+    expect(releaseTracksConnector.addCandidates).toHaveBeenCalledWith(
+      membershipTracks[0].id,
+      [{ id, modified, edit_number: 3 }]
+    );
   });
 
   it('should add the object to the selected standard release track', () => {
@@ -316,7 +364,12 @@ describe('MembershipSectionComponent', () => {
 
     expect(releaseTracksConnector.addCandidates).toHaveBeenCalledWith(
       'release-track--available',
-      ['attack-pattern--063b5b92-5361-481a-9c3f-95492ed9a2d8']
+      [
+        {
+          id: 'attack-pattern--063b5b92-5361-481a-9c3f-95492ed9a2d8',
+          modified: '2026-01-01T00:00:00.000Z',
+        },
+      ]
     );
     expect(reload).toHaveBeenCalled();
   });

@@ -79,6 +79,8 @@ import { ReleasePreviewDialogComponent } from './components/release-preview-dial
 import { ReleaseVersionDialogComponent } from './components/release-version-dialog/release-version-dialog.component';
 import { SnapshotDescriptionDialogComponent } from './components/snapshot-description-dialog/snapshot-description-dialog.component';
 import { VirtualSnapshotContentsComponent } from './components/virtual-snapshot-contents/virtual-snapshot-contents.component';
+import { RevisionHistoryComponent } from './components/stix/stix-page-tabs/revision-history.component';
+import { SnapshotMembershipComponent } from './components/stix/stix-page-tabs/snapshot-membership.component';
 import { HistoryTimelineComponent } from './components/stix/stix-page-tabs/history-timeline/history-timeline.component';
 import { MembershipSectionComponent } from './components/stix/stix-page-tabs/membership-section/membership-section.component';
 import { ReferenceSidebarComponent } from './components/resources-drawer/reference-sidebar/reference-sidebar.component';
@@ -444,6 +446,8 @@ import { WorkbenchChipComponent } from './components/workbench-chip/workbench-ch
   ],
   bootstrap: [AppComponent],
   imports: [
+    RevisionHistoryComponent,
+    SnapshotMembershipComponent,
     VirtualSnapshotContentsComponent,
     MarkdownModule.forRoot({
       loader: HttpClient,

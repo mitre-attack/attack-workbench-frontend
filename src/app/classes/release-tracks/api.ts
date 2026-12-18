@@ -14,7 +14,8 @@ import type {
 import type { SnapshotCreationCause } from './snapshot-creation-cause';
 import type { SnapshotCreationActor } from './snapshot-creation-actor';
 
-export type StixObjectRef = string | { id: string; modified?: string };
+export type StixObjectRef =
+  string | { id: string; modified?: string; edit_number?: number };
 
 export interface CreateReleaseTrackPayload {
   name: string;

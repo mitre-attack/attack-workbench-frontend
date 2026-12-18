@@ -108,9 +108,7 @@
     *ngIf="releaseTrack && !(isVirtualReleaseTrack && selectedSnapshotModified)"
     [detailsTemplate]="isVirtualReleaseTrack ? historyTpl : detailsTpl"
     [detailsLabel]="isVirtualReleaseTrack ? 'Releases' : 'Board'"
-    [showHistory]="false"
     [showNotes]="false"
-    [showMembership]="false"
     (selectedIndexChange)="onSelectedTabChange($event)"
     [customTabs]="
       isVirtualReleaseTrack
@@ -359,9 +357,9 @@
           class="promote-color"
           mat-stroked-button
           type="button"
-          (click)="onPromote(item.object_ref)">
+          (click)="onPromote(item.displayed_edit ?? item.object_ref)">
           <mat-icon>arrow_forward</mat-icon>
-          Promote
+          Promote{{ item.displayed_edit ? ' edit ' + (item.displayed_edit.edit_number - 1) : '' }}
         </button>
         <button
           *ngIf="canManuallyDemote(lane)"

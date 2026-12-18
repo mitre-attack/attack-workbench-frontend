@@ -6,6 +6,12 @@ export type ReleaseTrackObjectTier =
 
 export type WorkflowRevisionSelector = Date | 'latest';
 
+export interface ExactEditRef {
+  object_ref: string;
+  object_modified: string;
+  edit_number: number;
+}
+
 export interface TierEntryModifiedByUser {
   id?: string;
   username?: string;
@@ -14,6 +20,7 @@ export interface TierEntryModifiedByUser {
 }
 
 export interface TierEntryDisplayFields {
+  displayed_edit?: ExactEditRef;
   attack_id?: string;
   name?: string;
   /** STIX object type of the selected revision */
