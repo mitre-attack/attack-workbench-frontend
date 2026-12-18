@@ -1,57 +1,65 @@
-<mat-tab-group
-  dynamicHeight
-  mat-stretch-tabs
-  class="stix-page-tabs"
-  (selectedIndexChange)="selectedIndexChange.emit($event)">
-  <mat-tab>
-    <ng-template mat-tab-label>
-      <span class="nav-tab-label">{{ detailsLabel | uppercase }}</span>
-      <span
-        *ngIf="hasChanges(detailsFields)"
-        class="tab-change-indicator"
-        role="img"
-        aria-label="Contains changes"
-        title="Contains changes"></span>
-    </ng-template>
-    <ng-template matTabContent>
-      <div class="details-tpl-wrapper">
-        <ng-container *ngTemplateOutlet="detailsTemplate"></ng-container>
-      </div>
-    </ng-template>
-  </mat-tab>
-
-  <ng-container *ngFor="let tab of customTabs">
+<div
+  class="object-tab-strip"
+  [class.has-overflow]="overflowing()"
+  [class.more-left]="!atStart()"
+  [class.more-right]="!atEnd()">
+  <button
+    *ngIf="overflowing()"
+    class="tab-step previous"
+    mat-icon-button
+    aria-label="Scroll tabs left"
+    [disabled]="atStart()"
+    (click)="scrollTabs(-1)">
+    <mat-icon>chevron_left</mat-icon>
+  </button>
+  <button
+    *ngIf="overflowing()"
+    class="tab-step next"
+    mat-icon-button
+    aria-label="Scroll tabs right"
+    [disabled]="atEnd()"
+    (click)="scrollTabs(1)">
+    <mat-icon>chevron_right</mat-icon>
+  </button>
+  <mat-tab-group
+    #group
+    dynamicHeight
+    disablePagination
+    mat-stretch-tabs
+    class="stix-page-tabs"
+    (selectedIndexChange)="selectedIndexChange.emit($event)">
     <mat-tab>
       <ng-template mat-tab-label>
-        <span class="nav-tab-label">{{ tab.label | uppercase }}</span>
+        <span class="nav-tab-label">{{ detailsLabel | uppercase }}</span>
         <span
-          *ngIf="tabHasChanges(tab)"
+          *ngIf="hasChanges(detailsFields)"
           class="tab-change-indicator"
           role="img"
           aria-label="Contains changes"
           title="Contains changes"></span>
       </ng-template>
       <ng-template matTabContent>
-        <ng-container *ngTemplateOutlet="tab.template"></ng-container>
+        <div class="details-tpl-wrapper">
+          <ng-container *ngTemplateOutlet="detailsTemplate"></ng-container>
+        </div>
       </ng-template>
     </mat-tab>
-  </ng-container>
 
-  <mat-tab *ngIf="showMembership">
-    <ng-template mat-tab-label>
-      <span class="nav-tab-label">MEMBERSHIP</span>
-    </ng-template>
-    <ng-template matTabContent>
-      <app-membership-section [config]="config"></app-membership-section>
-    </ng-template>
-  </mat-tab>
-
-  <mat-tab *ngIf="showHistory">
-    <ng-template mat-tab-label>
-      <span class="nav-tab-label">HISTORY</span>
-    </ng-template>
-    <ng-template matTabContent>
-      <app-history-timeline></app-history-timeline>
-    </ng-template>
-  </mat-tab>
-</mat-tab-group>
+    <ng-container *ngFor="let tab of customTabs">
+      <mat-tab>
+        <ng-template mat-tab-label>
+          <span class="nav-tab-label">{{ tab.label | uppercase }}</span>
+          <span
+            *ngIf="tabHasChanges(tab)"
+            class="tab-change-indicator"
+            role="img"
+            aria-label="Contains changes"
+            title="Contains changes"></span>
+        </ng-template>
+        <ng-template matTabContent>
+          <ng-container *ngTemplateOutlet="tab.template"></ng-container>
+        </ng-template>
+      </mat-tab>
+    </ng-container>
+  </mat-tab-group>
+</div>

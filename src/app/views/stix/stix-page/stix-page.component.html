@@ -1,11 +1,30 @@
 <div class="stix-page-wrapper">
   <div *ngIf="objects; else loading">
     <div class="nothing-here" *ngIf="objects.length === 0; else showObject">
-      <h1 class="text-deemphasis">
+      <h1 *ngIf="!inspecting" class="text-deemphasis">
         <span class="shrug">¯\_(ツ)_/¯</span> Nothing here
       </h1>
+      <p *ngIf="inspecting" role="status">
+        This saved reference is unavailable or ambiguous. No other edit has been
+        substituted.
+      </p>
     </div>
     <ng-template #showObject>
+      <aside *ngIf="inspecting" class="inspection-notice" role="note">
+        <strong>{{ inspectionLabel }}</strong> ·
+        {{ objects[0].modified | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} UTC ·
+        {{
+          objects[0].workspace?.edit_number
+            ? 'Edit ' + (objects[0].workspace.edit_number - 1)
+            : 'Unnumbered revision'
+        }}. Read only.
+        <span *ngIf="inspectionProtected"
+          >This revision is release-protected.</span
+        >
+        <a [routerLink]="['/', objectType, objects[0].stixID]"
+          >Open current Library object</a
+        >
+      </aside>
       <app-relationship-view
         *ngIf="objectType === 'relationship'"
         [config]="buildConfig()"></app-relationship-view>

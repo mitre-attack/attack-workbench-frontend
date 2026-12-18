@@ -12,6 +12,7 @@ import {
 } from 'src/app/classes/release-tracks';
 import type {
   ClonePayload,
+  ExactEditRef,
   Composition,
   CreateReleaseTrackPayload,
   DraftCleanupResult,
@@ -718,19 +719,17 @@ export class ReleaseTracksConnectorService extends ApiConnector {
    * POST /api/release-tracks/:id/candidates/promote
    * Promote candidates to staged.
    * @param id Release track id
-   * @param object_refs Array of STIX ids
-   * @param userAccountId Optional user
+   * @param object_refs Displayed candidate selectors
+   * @param expected_snapshot Timestamp of the board being acted on
    * @returns Observable<any>
    */
   public promoteCandidates(
     id: string,
-    object_refs: string[],
-    userAccountId?: string
+    object_refs: (string | ExactEditRef)[],
+    expected_snapshot: string
   ): Observable<any> {
     const url = `${this.apiUrl}/release-tracks/${id}/candidates/promote`;
-    const payload = userAccountId
-      ? { object_refs, userAccountId }
-      : { object_refs };
+    const payload = { object_refs, expected_snapshot };
     return this.http.post(url, payload).pipe(
       tap(result => logger.log(`promoted candidates for track ${id}`, result)),
       catchError(this.handleError_raise()),

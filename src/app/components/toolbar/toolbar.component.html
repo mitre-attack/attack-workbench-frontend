@@ -3,7 +3,9 @@
     <app-breadcrumb></app-breadcrumb>
     <div class="spacer"></div>
     <div
-      class="controls button-list section"
+      class="controls button-list action-group"
+      role="group"
+      aria-label="Object actions"
       *ngIf="isAnImportedCollection && !editable && !editing">
       <button
         mat-icon-button
@@ -22,29 +24,21 @@
       </button>
     </div>
     <div
-      class="controls button-list section"
-      *ngIf="(editable || editing) && !isAnImportedCollection">
-      <button
-        mat-icon-button
-        class="control"
-        matTooltip="view raw stix json"
-        [disabled]="editing"
-        (click)="viewStix()">
-        <mat-icon aria-label="stix">data_object</mat-icon>
-      </button>
-      <button
-        mat-icon-button
-        class="control"
-        matTooltip="validate & save"
-        [disabled]="!editing"
-        (click)="saveEdits()">
-        <mat-icon aria-label="save">save</mat-icon>
-      </button>
+      class="controls button-list action-group"
+      role="group"
+      aria-label="Object actions"
+      *ngIf="(editable || editing || inspecting) && !isAnImportedCollection">
       <button
         *ngIf="!editing"
         mat-icon-button
         class="control"
-        matTooltip="edit"
+        aria-label="Edit"
+        [disabled]="inspecting"
+        [matTooltip]="
+          inspecting
+            ? 'Saving from an exact historical selection requires the historical authoring workflow.'
+            : 'Edit'
+        "
         (click)="startEditing()">
         <mat-icon aria-label="edit">edit</mat-icon>
       </button>
@@ -55,6 +49,14 @@
         matTooltip="discard changes & stop editing"
         (click)="stopEditing()">
         <mat-icon aria-label="discard">edit_off</mat-icon>
+      </button>
+      <button
+        mat-icon-button
+        class="control"
+        matTooltip="validate & save"
+        [disabled]="!editing"
+        (click)="saveEdits()">
+        <mat-icon aria-label="save">save</mat-icon>
       </button>
       <div
         *ngIf="deletable"
@@ -80,6 +82,7 @@
         class="control"
         [matTooltip]="objectStatus?.deprecateTooltip || 'deprecate'"
         [disabled]="
+          inspecting ||
           editing ||
           !objectStatus?.loaded ||
           objectStatus?.deprecateDisabled ||
@@ -102,6 +105,7 @@
         class="control"
         [matTooltip]="objectStatus?.revokeTooltip || 'revoke'"
         [disabled]="
+          inspecting ||
           editing ||
           !objectStatus?.loaded ||
           objectStatus?.revokeDisabled ||
@@ -112,16 +116,61 @@
           >report</mat-icon
         >
       </button>
-      <app-object-status *ngIf="hasWorkflow" #objectStatus></app-object-status>
+      <app-object-status
+        *ngIf="hasWorkflow && !inspecting"
+        #objectStatus></app-object-status>
     </div>
     <div
-      class="controls button-list section"
+      class="controls button-list action-group"
+      role="group"
+      aria-label="Object information"
       *ngIf="
-        (editable || editing) &&
-        websiteIntegrationService.websiteIntegrationEnabled &&
-        hasWorkflow
+        sidebarService.membershipObject() ||
+        historyAvailable ||
+        ((editable || editing || inspecting) && !isAnImportedCollection)
       ">
-      <div class="inline">
+      <button
+        *ngIf="(editable || editing || inspecting) && !isAnImportedCollection"
+        mat-icon-button
+        class="control"
+        matTooltip="view raw stix json"
+        [disabled]="editing"
+        (click)="viewStix()">
+        <mat-icon aria-label="stix">data_object</mat-icon>
+      </button>
+      <button
+        *ngIf="historyAvailable"
+        mat-icon-button
+        class="control"
+        aria-label="Activity History"
+        [disabled]="!isLoggedIn || !sidebarEnabled"
+        [attr.aria-pressed]="
+          sidebarService.opened && sidebarService.currentTab === 'history'
+        "
+        matTooltip="Activity History"
+        (click)="sidebarService.togglePanel('history')">
+        <mat-icon>history</mat-icon>
+      </button>
+      <button
+        *ngIf="sidebarService.membershipObject()"
+        mat-icon-button
+        class="control"
+        aria-label="Tracks &amp; Lineage"
+        matTooltip="Tracks &amp; Lineage"
+        [disabled]="!isLoggedIn || !sidebarEnabled"
+        [attr.aria-pressed]="
+          sidebarService.opened && sidebarService.currentTab === 'membership'
+        "
+        (click)="sidebarService.togglePanel('membership')">
+        <mat-icon>account_tree</mat-icon>
+      </button>
+      <div
+        class="inline"
+        *ngIf="
+          (editable || editing) &&
+          websiteIntegrationService.websiteIntegrationEnabled &&
+          hasWorkflow
+        ">
         <span
           *ngIf="
             websiteIntegrationService.websiteIntegrationEnabled && hasWorkflow
@@ -144,8 +193,18 @@
           </button>
         </span>
       </div>
+    </div>
+    <div
+      class="controls button-list action-group"
+      role="group"
+      aria-label="Workbench tools">
       <button
-        *ngIf="isGroup"
+        *ngIf="
+          isGroup &&
+          (editable || editing) &&
+          websiteIntegrationService.websiteIntegrationEnabled &&
+          hasWorkflow
+        "
         mat-icon-button
         class="control"
         matTooltip="create a collection from this group"
@@ -153,22 +212,26 @@
         (click)="createCollectionFromGroup()">
         <span class="material-symbols-outlined">deployed_code</span>
       </button>
-    </div>
-    <div class="controls button-list section">
       <button
+        *ngFor="let tab of sidebarService.tabs"
         mat-icon-button
         class="control"
-        matTooltip="toggle theme"
-        (click)="emitToggleTheme()">
-        <mat-icon aria-label="help">invert_colors</mat-icon>
+        [matTooltip]="tab.name | titlecase"
+        [attr.aria-label]="tab.name | titlecase"
+        [attr.aria-pressed]="
+          sidebarService.opened && sidebarService.currentTab === tab.name
+        "
+        [disabled]="!isLoggedIn || !sidebarEnabled || !tab.enabled"
+        (click)="sidebarService.togglePanel(tab.name)">
+        <mat-icon>{{ tab.icon }}</mat-icon>
       </button>
       <button
         mat-icon-button
         class="control"
-        matTooltip="toggle resources drawer"
-        [disabled]="!isLoggedIn || !sidebarEnabled"
-        (click)="toggleSidebar()">
-        <mat-icon aria-label="sidebar">view_sidebar</mat-icon>
+        aria-label="Toggle theme"
+        matTooltip="Toggle theme"
+        (click)="emitToggleTheme()">
+        <mat-icon>invert_colors</mat-icon>
       </button>
     </div>
   </mat-toolbar>

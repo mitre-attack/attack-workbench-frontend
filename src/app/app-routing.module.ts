@@ -16,6 +16,7 @@ import { TeamsListPageComponent } from './views/dashboard-page/teams/teams-list-
 import { TeamsViewPageComponent } from './views/dashboard-page/teams/teams-view-page/teams-view-page.component';
 import { ReleaseManagementComponent } from './views/dashboard-page/release-management/release-management.component';
 import { ReleaseTrackPageComponent } from './views/dashboard-page/release-management/release-track-page/release-track-page.component';
+import { StixPageComponent } from './views/stix/stix-page/stix-page.component';
 
 const editRoles = [Role.EDITOR, Role.TEAM_LEAD, Role.ADMIN];
 
@@ -26,6 +27,17 @@ export const routes: Routes = [
       breadcrumb: 'home',
     },
     children: [
+      {
+        path: 'library/inspect/:type/:id/:modified/:edit',
+        canActivate: [AuthorizationGuard],
+        data: {
+          breadcrumb: 'revision inspection',
+          roles: [Role.VISITOR, Role.EDITOR, Role.TEAM_LEAD, Role.ADMIN],
+          editable: false,
+          exactInspection: true,
+        },
+        component: StixPageComponent,
+      },
       {
         path: '',
         data: {

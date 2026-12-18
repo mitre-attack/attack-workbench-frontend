@@ -28,8 +28,21 @@
         <span>Copy STIX ID</span>
       </button>
 
+      <button
+        *ngIf="
+          !loadingTracks && !hasTracks && sidebar.membershipObject() === object
+        "
+        type="button"
+        mat-button
+        class="workflow-action-button"
+        (click)="sidebar.currentTab = 'membership'; sidebar.opened = true">
+        <mat-icon>playlist_add</mat-icon>Enroll in Track
+      </button>
       <!-- update workflow status -->
       <span
+        [hidden]="
+          !loadingTracks && !hasTracks && sidebar.membershipObject() === object
+        "
         matTooltip="Add this object to a release track to submit it for review"
         [matTooltipDisabled]="loadingTracks || hasTracks">
         <button

@@ -1,7 +1,27 @@
-import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { objectLocation } from 'src/app/views/stix/object-history-location';
+import {
+  Component,
+  Input,
+  OnDestroy,
+  OnInit,
+  ViewEncapsulation,
+} from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
-import { forkJoin, Subscription } from 'rxjs';
+import {
+  forkJoin,
+  Subscription,
+  of,
+  catchError,
+  from,
+  mergeMap,
+  switchMap,
+  toArray,
+  map,
+  Observable,
+} from 'rxjs';
+import { StixTypeToClass } from 'src/app/utils/class-mappings';
+import { Software } from 'src/app/classes/stix/software';
 import { Collection } from 'src/app/classes/stix/collection';
 import { Relationship } from 'src/app/classes/stix/relationship';
 import { StixObject } from 'src/app/classes/stix/stix-object';
@@ -9,6 +29,14 @@ import { VersionNumber } from 'src/app/classes/version-number';
 import { RestApiConnectorService } from 'src/app/services/connectors/rest-api/rest-api-connector.service';
 import { EditorService } from 'src/app/services/editor/editor.service';
 import { StixDialogComponent } from 'src/app/views/stix/stix-dialog/stix-dialog.component';
+
+import {
+  LibraryHistoryService,
+  SnapshotOccurrence,
+  TrackEntry,
+} from 'src/app/services/connectors/rest-api/library-history.service';
+import { AuthenticationService } from 'src/app/services/connectors/authentication/authentication.service';
+import { Role } from 'src/app/classes/authn/role';
 
 interface HistoryEvent {
   change_types: {
@@ -35,16 +63,29 @@ interface HistoryEvent {
   standalone: false,
 })
 export class HistoryTimelineComponent implements OnInit, OnDestroy {
+  @Input() revisionLayout = false;
+  tracks = new Map<string, TrackEntry>();
+  @Input() selectedModified?: string;
+  @Input() selectedEdit?: number;
+  @Input() knownProtectedRevision?: string;
   public historyEvents: HistoryEvent[];
   public loading = false;
   public hoveredHistoryEvent: HistoryEvent = null;
   public showObjectHistory = true;
   public showRelationshipHistory = true;
-  public showCollectionHistory = true;
+  public occurrences: SnapshotOccurrence[] = [];
+  public warning = '';
+  public objectRef = '';
+  private request?: Subscription;
+  get canOpenTrack() {
+    return this.auth.isAuthorized([Role.TEAM_LEAD, Role.ADMIN]);
+  }
   public onEditStopSubscription: Subscription;
 
   constructor(
     private router: Router,
+    private library: LibraryHistoryService,
+    private auth: AuthenticationService,
     private apiService: RestApiConnectorService,
     private dialog: MatDialog,
     private editorService: EditorService
@@ -63,13 +104,16 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.request?.unsubscribe();
     this.onEditStopSubscription.unsubscribe();
   }
 
   private buildObjectHistory(objectVersions: StixObject[]): void {
     // ensure that the stix objects are sorted in ascending order of date
     objectVersions = objectVersions.sort(
-      (a, b) => (a.modified as any) - (b.modified as any)
+      (a, b) =>
+        a.modified.getTime() - b.modified.getTime() ||
+        (a.workspace?.edit_number ?? 0) - (b.workspace?.edit_number ?? 0)
     );
 
     let previousSdo = null;
@@ -84,7 +128,11 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
           ? objectVersion.workflow.state != previousState
           : false;
       const objectCreated =
-        objectVersion.created.getTime() == objectVersion.modified.getTime();
+        (!previousSdo ||
+          previousSdo.modified.getTime() !==
+            objectVersion.modified.getTime()) &&
+        objectVersion.created.getTime() == objectVersion.modified.getTime() &&
+        !(objectVersion.workspace?.edit_number > 1);
       const release =
         objectVersion.attackType == 'collection' &&
         (objectVersion as Collection).release;
@@ -108,7 +156,14 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
         },
         icon: icon,
         name: objectVersion['name'],
-        description: description,
+        description: versionChanged
+          ? `Object version changed: ${previousVersion} → ${objectVersion.version}`
+          : stateChanged
+            ? `Workflow changed: ${previousState} → ${objectVersion.workflow.state}`
+            : previousSdo &&
+                previousSdo.description !== objectVersion.description
+              ? 'Description edited'
+              : description,
         sdo: objectVersion,
         prior_sdo: previousSdo ?? null,
         prior_version: versionChanged ? previousVersion : null,
@@ -141,7 +196,7 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
         const relationshipName = `${relationshipVersion.source_name} ${relationshipVersion.relationship_type} ${relationshipVersion.target_name}`;
 
         // set up icon and tooltip
-        const [description, icon] = this.getStixObjectEventDescription(
+        const [, icon] = this.getStixObjectEventDescription(
           objectCreated,
           objectImported,
           relationshipName
@@ -157,85 +212,11 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
           },
           icon: icon,
           name: relationshipName,
-          description: description,
+          description: `${objectCreated ? 'Relationship added' : objectImported ? 'Relationship imported' : 'Relationship edited'}: ${relationshipName}`,
           sdo: relationshipVersion,
           prior_sdo: previousSdo,
         });
         previousSdo = relationshipVersion;
-      }
-    }
-  }
-
-  private buildCollectionHistory(collections: Collection[], stixId): void {
-    // ensure that the stix objects are sorted in ascending order of date
-    collections = collections.sort(
-      (a, b) => (a.modified as any) - (b.modified as any)
-    );
-
-    // group collections by ID
-    const stixIDtoCollectionVersions = this.groupObjectsById(collections);
-
-    // build historyEvents for collections
-    for (const collectionID in stixIDtoCollectionVersions) {
-      let inPreviousVersion = false;
-      const collectionVersions: Collection[] =
-        stixIDtoCollectionVersions[collectionID];
-      let previousVersion: VersionNumber = null;
-      let previousSdo: Collection = null;
-      for (const collectionVersion of collectionVersions) {
-        const objectImported =
-          collectionVersion.created.getTime() !=
-            collectionVersion.modified.getTime() && !previousVersion;
-        const objectInCollection = collectionVersion.contents.filter(
-          c => c.object_ref == stixId
-        );
-        const versionChanged =
-          previousVersion &&
-          collectionVersion.version.compareTo(previousVersion) != 0;
-
-        // get icon and tooltip
-        let description;
-        let icon;
-        if (objectInCollection?.length && objectImported) {
-          // object in imported collection
-          description = `Imported from ${collectionVersion.name} (v${collectionVersion.version.version})`;
-          icon = 'cloud_download';
-        } else if (objectInCollection?.length && collectionVersion.release) {
-          // object exists in release collection
-          description = `Released in ${collectionVersion.name} (v${collectionVersion.version.version})`;
-          icon = 'verified';
-        } else if (
-          objectInCollection?.length &&
-          (!inPreviousVersion || versionChanged)
-        ) {
-          // object added to collection
-          description = `Added to ${collectionVersion.name} (v${collectionVersion.version.version})`;
-          icon = 'add';
-        } else if (!objectInCollection?.length && inPreviousVersion) {
-          // object was removed from the collection
-          description = `Removed from ${collectionVersion.name} (v${collectionVersion.version.version})`;
-          icon = 'remove';
-        }
-
-        if (description && icon) {
-          this.historyEvents.push({
-            change_types: {
-              versionChanged: false,
-              stateChanged: false,
-              objectImported: objectImported,
-              objectCreated: false,
-              release: collectionVersion.release,
-            },
-            icon: icon,
-            name: collectionVersion.name,
-            description: description,
-            sdo: collectionVersion,
-            prior_sdo: previousSdo,
-          });
-        }
-        previousSdo = collectionVersion;
-        inPreviousVersion = objectInCollection.length > 0;
-        previousVersion = collectionVersion.version;
       }
     }
   }
@@ -274,10 +255,8 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
    * transform the object versions into HistoryEvent objects
    */
   private parseHistory(
-    stixId: string,
     objectVersions: StixObject[],
-    relationships: Relationship[],
-    collections: Collection[]
+    relationships: Relationship[]
   ): void {
     // clear previously parsed historyEvents
     this.historyEvents = [];
@@ -285,11 +264,13 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
     // build historyEvents
     this.buildObjectHistory(objectVersions);
     this.buildRelationshipHistory(relationships);
-    this.buildCollectionHistory(collections, stixId);
 
     // sort historyEvents
     this.historyEvents.sort(
-      (a, b) => (b.sdo.modified as any) - (a.sdo.modified as any)
+      (a, b) =>
+        b.sdo.modified.getTime() - a.sdo.modified.getTime() ||
+        (b.sdo.workspace?.edit_number ?? 0) -
+          (a.sdo.workspace?.edit_number ?? 0)
     );
   }
 
@@ -310,10 +291,11 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
 
   public loadHistory() {
     this.loading = true;
-    const objectType = this.router.url.split('/')[1];
-    const objectStixID = this.router.url.split('/')[2].split('?')[0];
+    const { type: objectType, id: objectStixID } = objectLocation(
+      this.router.url
+    );
     // set up subscribers to get object versions
-    let objects$;
+    let objects$: Observable<StixObject[]>;
     if (objectType == 'software')
       objects$ = this.apiService.getSoftware(objectStixID, null, 'all');
     else if (objectType == 'group')
@@ -344,6 +326,8 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
         null,
         'all'
       );
+    else if (objectType === 'relationship')
+      objects$ = this.apiService.getRelationship(objectStixID, null, 'all');
 
     // set up subscribers to get relationships and collections
     const relationships$ = this.apiService.getRelatedTo({
@@ -351,26 +335,69 @@ export class HistoryTimelineComponent implements OnInit, OnDestroy {
       versions: 'all',
       includeDeprecated: true,
     });
-    const collections$ = this.apiService.getAllCollections({
-      versions: 'all',
-    });
-    // join subscribers
-    const subscription = forkJoin({
-      objectVersions: objects$,
-      relationships: relationships$,
-      collections: collections$,
+    this.request?.unsubscribe();
+    this.objectRef = objectStixID;
+    this.warning = '';
+    this.request = forkJoin({
+      objectVersions: this.revisionLayout
+        ? objects$
+        : objects$.pipe(
+            switchMap(heads =>
+              from(heads).pipe(
+                mergeMap(
+                  head =>
+                    head.workspace?.edit_number
+                      ? this.library
+                          .revisionEdits(
+                            head.stixID,
+                            head.modified.toISOString()
+                          )
+                          .pipe(
+                            map(docs =>
+                              docs.map(doc =>
+                                doc.stix.type === 'tool' ||
+                                doc.stix.type === 'malware'
+                                  ? new Software(doc.stix.type, doc)
+                                  : new StixTypeToClass[doc.stix.type](doc)
+                              )
+                            )
+                          )
+                      : of([head]),
+                  4
+                ),
+                toArray(),
+                map(groups => ([] as StixObject[]).concat(...groups))
+              )
+            )
+          ),
+      relationships: this.revisionLayout ? of({ data: [] }) : relationships$,
+      tracks: this.revisionLayout
+        ? this.library
+            .trackDirectory()
+            .pipe(catchError(() => of(new Map<string, TrackEntry>())))
+        : of(new Map<string, TrackEntry>()),
+      releases: !this.revisionLayout
+        ? of([])
+        : this.library.occurrences(objectStixID).pipe(
+            catchError(() => {
+              this.warning = 'Release annotations unavailable.';
+              return of([]);
+            })
+          ),
     }).subscribe({
       next: result => {
+        this.occurrences = result.releases;
+        this.tracks = result.tracks;
         this.parseHistory(
-          objectStixID,
           result.objectVersions as StixObject[],
-          result.relationships.data as Relationship[],
-          result.collections.data as Collection[]
+          result.relationships.data as Relationship[]
         );
         this.loading = false;
       },
-      complete: () => {
-        subscription.unsubscribe();
+      error: () => {
+        this.historyEvents = [];
+        this.warning = 'History could not be loaded.';
+        this.loading = false;
       },
     });
   }

@@ -122,6 +122,29 @@ describe('ReleaseTrackPageComponent', () => {
   let mockClipboard: any;
   let routeParams: Subject<Record<string, string>>;
 
+  it('promotes displayed edits without inventing pins for legacy cards', () => {
+    const displayed = {
+      object_ref: 'technique-a',
+      object_modified: '2026-12-01T00:00:00.000Z',
+      edit_number: 2,
+    };
+    component.id = 'test-track';
+    component.releaseTrack = {
+      modified: new Date(displayed.object_modified),
+      candidates: [
+        { object_ref: displayed.object_ref, displayed_edit: displayed },
+        { object_ref: 'legacy-b' },
+      ],
+    } as any;
+    vi.spyOn(component, 'getReleaseTrack').mockImplementation(() => undefined);
+    component.onPromoteAll();
+    expect(mockReleaseTrackApiConnector.promoteCandidates).toHaveBeenCalledWith(
+      'test-track',
+      [displayed, 'legacy-b'],
+      displayed.object_modified
+    );
+  });
+
   beforeEach(async () => {
     routeParams = new Subject<Record<string, string>>();
     mockReleaseTrackApiConnector = createMockReleaseTrackApiConnector({
@@ -146,6 +169,7 @@ describe('ReleaseTrackPageComponent', () => {
       reviewCandidates: vi.fn(() => createAsyncObservable({})),
       updateMetadataByLatest: vi.fn(() => createAsyncObservable({})),
       addCandidates: vi.fn(() => createAsyncObservable({})),
+      promoteCandidates: vi.fn(() => of({})),
       deleteReleaseTrack: vi.fn(() => createAsyncObservable({})),
       deleteSnapshotByModified: vi.fn(() => createAsyncObservable(undefined)),
       convertReleaseToDraft: vi.fn(() => createAsyncObservable({})),

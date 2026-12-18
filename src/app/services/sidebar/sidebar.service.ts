@@ -1,18 +1,36 @@
-import { EventEmitter, Injectable } from '@angular/core';
+import { EventEmitter, Injectable, signal } from '@angular/core';
+import type { StixObject } from 'src/app/classes/stix/stix-object';
 
 @Injectable({
   providedIn: 'root',
 })
 export class SidebarService {
+  readonly membershipObject = signal<StixObject | null>(null);
+  readonly expandedRevisions = new Set<string>();
   // sidebar tab settings
-  private _currentTab: tabOption = 'search';
+  private _currentTab: DrawerPanel = 'search';
   public onTabChange = new EventEmitter();
-  public get currentTab(): tabOption {
+  public get currentTab(): DrawerPanel {
     return this._currentTab;
   }
-  public set currentTab(tab: tabOption) {
+  public set currentTab(tab: DrawerPanel) {
     this._currentTab = tab;
     setTimeout(() => this.onTabChange.emit()); //emit after render loop
+  }
+  public togglePanel(panel: DrawerPanel): void {
+    if (panel === 'membership' && !this.membershipObject()) return;
+    if (
+      panel !== 'history' &&
+      panel !== 'membership' &&
+      !this.tabEnabled(panel)
+    )
+      return;
+    if (this.opened && this.currentTab === panel) {
+      this.opened = false;
+      return;
+    }
+    this.currentTab = panel;
+    this.opened = true;
   }
   public tabEnabled(tabName: tabOption): boolean {
     return this.tabs.filter(x => x.name == tabName)[0].enabled;
@@ -57,6 +75,7 @@ export class SidebarService {
   }
 }
 export type tabOption = 'search' | 'references' | 'notes';
+export type DrawerPanel = tabOption | 'history' | 'membership';
 
 interface TabDefinition {
   name: tabOption; // the tab name

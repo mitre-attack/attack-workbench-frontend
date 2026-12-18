@@ -1,0 +1,95 @@
+@use 'sass:color';
+@use './track-card';
+@use '../../../../style/colors';
+
+:host {
+  display: block;
+  min-width: 0;
+}
+details {
+  @include track-card.frame;
+  margin-block: 6px;
+  border-color: var(--frame);
+  --frame: #{colors.border-color(light)};
+  --inset: #{colors.color-alternate(light)};
+  --paper: #fff;
+  background: var(--paper);
+}
+:host-context(.dark) details {
+  --frame: #{colors.border-color(dark)};
+  --inset: #{colors.color-alternate(dark)};
+  --paper: #{color.mix(colors.color(dark), #fff, 94%)};
+}
+summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  align-self: center;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  width: 6px;
+  height: 6px;
+  transform: rotate(-45deg);
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+summary strong {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+summary:hover {
+  background: var(--inset);
+}
+.meta {
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+article {
+  display: grid;
+  grid-template-columns: minmax(4em, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 14px 10px 22px;
+  border-top: 1px solid var(--frame);
+  background: var(--inset);
+  overflow-wrap: anywhere;
+}
+article > :not(:first-child) {
+  grid-column: 2;
+}
+article > strong {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+}
+article > div {
+  line-height: 1.45;
+}
+article a,
+article button {
+  font: inherit;
+  font-size: 0.88em;
+  justify-self: start;
+}
+article a {
+  text-underline-offset: 2px;
+}
+details > p,
+details > section {
+  margin: 8px 16px;
+  overflow-wrap: anywhere;
+}

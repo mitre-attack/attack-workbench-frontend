@@ -3,6 +3,10 @@ import isEqual from 'lodash/isEqual';
 import { ExternalReferences } from 'src/app/classes/external-references';
 import { VersionNumber } from 'src/app/classes/version-number';
 import {
+  AfterViewInit,
+  signal,
+  ElementRef,
+  ViewChild,
   Component,
   EventEmitter,
   Input,
@@ -35,7 +39,9 @@ interface CustomTab {
   standalone: false,
   encapsulation: ViewEncapsulation.None,
 })
-export class StixPageTabsComponent implements OnChanges, OnDestroy {
+export class StixPageTabsComponent
+  implements OnChanges, AfterViewInit, OnDestroy
+{
   @Input() config!: StixViewConfig;
   @Input() detailsTemplate!: TemplateRef<any>;
   /** Label of the details tab; pages whose first tab is not a plain details view override it. */
@@ -43,14 +49,55 @@ export class StixPageTabsComponent implements OnChanges, OnDestroy {
   /** Only fields displayed inside Details belong here, excluding page metadata. */
   @Input() detailsFields: string[] = [];
   @Input() customTabs: CustomTab[] = [];
-  @Input() showHistory = true;
   @Input() showNotes = true;
-  @Input() showMembership = true;
   @Output() selectedIndexChange = new EventEmitter<number>();
 
   private relationshipChanges = new Set<string>();
   private relationshipRequest?: Subscription;
   private relationshipQueryKey = '';
+
+  @ViewChild('group', { read: ElementRef })
+  private group?: ElementRef<HTMLElement>;
+  private viewport?: HTMLElement;
+  private resize?: ResizeObserver;
+  public readonly overflowing = signal(false);
+  public readonly atStart = signal(true);
+  public readonly atEnd = signal(false);
+
+  ngAfterViewInit(): void {
+    const group = this.group?.nativeElement;
+    // Material owns the label viewport; both gestures and buttons scroll that same element.
+    this.viewport = group?.querySelector<HTMLElement>(
+      '.mat-mdc-tab-label-container'
+    );
+    const list = this.viewport?.querySelector<HTMLElement>('.mat-mdc-tab-list');
+    if (!this.viewport || !list) return;
+    this.viewport.addEventListener('scroll', this.updateScroll, {
+      passive: true,
+    });
+    if (typeof ResizeObserver === 'undefined') {
+      this.updateScroll();
+      return;
+    }
+    this.resize = new ResizeObserver(this.updateScroll);
+    this.resize.observe(this.viewport);
+    this.resize.observe(list);
+  }
+
+  private updateScroll = (): void => {
+    const v = this.viewport;
+    if (!v || !v.clientWidth) return;
+    const group = this.group.nativeElement;
+    this.overflowing.set(v.scrollWidth > group.clientWidth + 1);
+    const offset = Math.abs(v.scrollLeft);
+    this.atStart.set(offset < 1);
+    this.atEnd.set(offset >= v.scrollWidth - v.clientWidth - 1);
+  };
+
+  public scrollTabs(direction: number): void {
+    const v = this.viewport;
+    if (v) v.scrollBy({ left: direction * v.clientWidth * 0.8 });
+  }
 
   constructor(private restApi: RestApiConnectorService) {}
 
@@ -109,6 +156,8 @@ export class StixPageTabsComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.viewport?.removeEventListener('scroll', this.updateScroll);
+    this.resize?.disconnect();
     this.relationshipRequest?.unsubscribe();
   }
 

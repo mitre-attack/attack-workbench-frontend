@@ -1,0 +1,10 @@
+// Shared with the original release-track cards.
+@mixin frame {
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: 4px;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}

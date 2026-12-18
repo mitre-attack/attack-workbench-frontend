@@ -1,3 +1,4 @@
+import { objectLocation } from 'src/app/views/stix/object-history-location';
 import { EventEmitter, Injectable } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { SidebarService } from '../sidebar/sidebar.service';
@@ -16,6 +17,7 @@ const MITRE_IDENTITY_STIX_ID = 'identity--c78cb6e5-0c4b-4611-8297-d1b8b55e40b5';
   providedIn: 'root',
 })
 export class EditorService {
+  private lastObjectId?: string;
   public editable = false;
   public editing = false;
   public deletable = false;
@@ -35,10 +37,13 @@ export class EditorService {
   public viewStix = new EventEmitter();
 
   public get stixId(): string {
-    return this.router.url.split('/')[2].split('?')[0];
+    return objectLocation(this.router.url).id;
   }
   public get type(): string {
-    return this.router.url.split('/')[1];
+    return objectLocation(this.router.url).type;
+  }
+  public get inspecting(): boolean {
+    return objectLocation(this.router.url).inspection;
   }
   public get sidebarEnabled(): boolean {
     return this.type != 'reference-manager';
@@ -63,15 +68,24 @@ export class EditorService {
         );
         const attackType = this.route.root.firstChild.snapshot.data.breadcrumb;
         this.editable =
+          !this.inspecting &&
           editable.length > 0 &&
           editable.every(x => x) &&
           this.authenticationService.canEdit(attackType);
+        if (this.inspecting) this.editing = false;
         this.hasWorkflow = attackType !== 'home' && this.type !== 'identity';
-        if (!(this.editable && this.hasWorkflow))
-          this.sidebarService.currentTab = 'search';
+        // The inspection and ordinary Library routes show the same object.
+        // Changing its revision should not replace the user's drawer choice.
+        const id = this.stixId;
+        if (!id?.includes('--') || id !== this.lastObjectId) {
+          this.sidebarService.expandedRevisions.clear();
+          this.sidebarService.currentTab = this.editable
+            ? 'references'
+            : 'search';
+        }
+        this.lastObjectId = id;
         this.isGroup = false;
         if (this.editable) {
-          this.sidebarService.currentTab = 'references';
           // if we have a group type and it is NOT new we can create a collection from all of the objects in the group
           this.isGroup =
             this.type === 'group' && !this.router.url.includes('/new');
@@ -96,19 +110,20 @@ export class EditorService {
             this.checkIfCollectionIsImported();
           }
         }
-        if (!this.editable) this.sidebarService.currentTab = 'search';
       }
     });
     this.route.queryParams.subscribe(params => {
       const editingRequested =
-        params['editing'] && this.authenticationService.canEdit();
+        params['editing'] &&
+        !this.inspecting &&
+        this.authenticationService.canEdit();
       if (!editingRequested) {
         this.editing = false;
         return;
       }
 
       this.canEditCurrentObject().subscribe(canEdit => {
-        this.editing = canEdit;
+        this.editing = !this.inspecting && canEdit;
         if (!canEdit) this.blockProtectedMitreIdentityEdit();
       });
     });

@@ -1,17 +1,20 @@
 <div class="resources-drawer">
   <mat-toolbar>
-    <button
-      *ngFor="let tab of tabs"
-      (click)="onTabClick(tab)"
-      [matTooltip]="tab.name"
-      mat-icon-button
-      class="control"
-      [disabled]="!sidebarService.tabEnabled(tab.name)">
-      <mat-icon [attr.aria-label]="tab.name">{{ tab.icon }}</mat-icon>
-    </button>
+    <ng-container *ngIf="!useService">
+      <button
+        *ngFor="let tab of tabs"
+        (click)="onTabClick(tab)"
+        [matTooltip]="tab.name"
+        mat-icon-button
+        class="control"
+        [disabled]="!sidebarService.tabEnabled(tab.name)">
+        <mat-icon [attr.aria-label]="tab.name">{{ tab.icon }}</mat-icon>
+      </button>
+    </ng-container>
     <ng-container *ngIf="showCloseButton">
       <div class="spacer"></div>
       <button
+        aria-label="Close sidebar"
         matTooltip="close sidebar"
         mat-icon-button
         class="control"
@@ -22,8 +25,27 @@
   </mat-toolbar>
   <div class="content" *ngIf="isLoggedIn">
     <h1 class="tab-title">
-      {{ currentTab }}
+      {{
+        currentTab === 'history'
+          ? 'Activity History'
+          : currentTab === 'membership'
+            ? 'Tracks & Lineage'
+            : currentTab
+      }}
     </h1>
+    <app-history-timeline
+      *ngIf="
+        useService && sidebarService.opened && currentTab === 'history'
+      "></app-history-timeline>
+    <ng-container
+      *ngIf="
+        useService && sidebarService.opened && currentTab === 'membership'
+      ">
+      <app-membership-section
+        *ngIf="sidebarService.membershipObject() as selected"
+        [drawer]="true"
+        [object]="selected"></app-membership-section>
+    </ng-container>
     <app-reference-sidebar
       *ngIf="
         currentTab === 'references' && sidebarService.tabEnabled('references')

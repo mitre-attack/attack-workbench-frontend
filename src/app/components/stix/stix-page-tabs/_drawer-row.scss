@@ -1,0 +1,12 @@
+// Keep icons and wrapping labels aligned in both object drawers.
+@mixin layout {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}

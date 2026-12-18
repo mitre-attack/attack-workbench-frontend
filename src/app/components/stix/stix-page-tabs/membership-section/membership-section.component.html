@@ -1,8 +1,37 @@
-<section class="membership-section">
-  <header class="membership-header">
-    <h2>Release Track Distribution</h2>
+<section class="membership-section" [class.lineage-drawer]="drawer">
+  <div
+    class="drawer-enroll"
+    *ngIf="
+      drawer &&
+      canEnroll &&
+      objectRef &&
+      selectedModified &&
+      !loading &&
+      !loadError &&
+      memberships.length === 0
+    ">
+    <button
+      type="button"
+      class="add-track-button"
+      [disabled]="addingToTrack"
+      (click)="addToReleaseTrack()"
+      title="Request this revision as a track candidate, not a specific edit.">
+      {{ addingToTrack ? 'Enrolling…' : 'Enroll in Track' }}
+    </button>
+    <p *ngIf="addError" role="alert">{{ addError }}</p>
+  </div>
+  <app-history-timeline
+    *ngIf="drawer && objectRef"
+    [knownProtectedRevision]="revisionProtected ? selectedModified : null"
+    [selectedModified]="selectedModified"
+    [selectedEdit]="editNumber"
+    [revisionLayout]="true"></app-history-timeline>
+  <header *ngIf="!drawer" class="membership-header">
+    <h2>{{ membershipObject?.name || 'Track membership' }}</h2>
 
-    <div class="membership-header-actions">
+    <div
+      *ngIf="!drawer && editNumber === undefined"
+      class="membership-header-actions">
       <button
         type="button"
         class="membership-action-button"
@@ -21,35 +50,83 @@
     </div>
   </header>
 
-  <div *ngIf="loading" class="loading-state">
+  <div *ngIf="!drawer && loading" class="loading-state">
     Loading release track membership...
   </div>
 
+  <ng-container *ngIf="!drawer && !loading && !loadError"
+    ><ng-container *ngTemplateOutlet="enrollment"></ng-container
+  ></ng-container>
+  <ng-template #enrollment>
+    <p>
+      Revision: {{ selectedModified
+      }}<ng-container *ngIf="editNumber !== undefined">
+        · Viewing edit {{ editNumber - 1 }}</ng-container
+      >
+    </p>
+    <p *ngIf="editNumber !== undefined">
+      Enrollment requests this revision as a candidate. It does not pin edit
+      {{ editNumber - 1 }}.
+    </p>
+    <button
+      *ngIf="canEnroll; else enrollmentPermission"
+      type="button"
+      class="add-track-button"
+      [disabled]="addingToTrack || !selectedModified"
+      (click)="addToReleaseTrack()">
+      {{ addingToTrack ? 'Enrolling…' : 'Enroll revision in track' }}
+    </button>
+    <ng-template #enrollmentPermission
+      ><p>An editor can enroll this revision.</p></ng-template
+    >
+    <p *ngIf="addError" class="membership-error" role="alert">{{ addError }}</p>
+  </ng-template>
+
+  <section
+    *ngIf="!drawer && editNumber !== undefined && !loading && !loadError">
+    <h3>Current track selections for edit {{ editNumber - 1 }}</h3>
+    <p *ngIf="!memberships.length">No track currently selects this edit.</p>
+    <ul *ngIf="memberships.length">
+      <li *ngFor="let membership of memberships">
+        {{ getTrackName(membership) }}: {{ membership.tier }}
+      </li>
+    </ul>
+    <h3>Release protection for this revision</h3>
+    <p *ngIf="revisionProtected === true">
+      This revision is protected, including its other edits. To change its
+      content, create a new revision.
+    </p>
+    <p *ngIf="revisionProtected === false">
+      No release protection was found for this revision. This does not grant
+      permission to edit.
+    </p>
+    <p *ngIf="revisionProtected === null">
+      Release protection could not be verified.
+    </p>
+  </section>
+
   <div
-    *ngIf="!loading && !loadError && memberships.length === 0"
+    *ngIf="
+      !drawer &&
+      editNumber === undefined &&
+      !loading &&
+      !loadError &&
+      memberships.length === 0
+    "
     class="empty-membership-state">
     <h3>This object is not in any release tracks yet.</h3>
     <p>Add it to a standard release track to begin managing its release.</p>
-
-    <button
-      *ngIf="canViewReleaseTrackDashboard"
-      type="button"
-      class="add-track-button"
-      [disabled]="addingToTrack"
-      (click)="addToReleaseTrack()">
-      {{ addingToTrack ? 'Adding...' : 'Add to Release Track' }}
-    </button>
-
-    <p *ngIf="addError" class="membership-error" role="alert">
-      {{ addError }}
-    </p>
   </div>
 
   <p *ngIf="!loading && loadError" class="membership-error" role="alert">
     {{ loadError }}
   </p>
 
-  <div *ngIf="!loading && memberships.length > 0" class="release-track-list">
+  <div
+    *ngIf="
+      !drawer && editNumber === undefined && !loading && memberships.length > 0
+    "
+    class="release-track-list">
     <article
       *ngFor="let membership of memberships; trackBy: trackByMembership"
       class="release-track-card">

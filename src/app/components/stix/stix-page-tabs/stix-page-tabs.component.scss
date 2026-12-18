@@ -1,6 +1,46 @@
 @use '../../../../style/colors.scss';
 @use '../../../../style/globals.scss';
 
+.object-tab-strip {
+  position: relative;
+  .tab-step {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+    &.previous {
+      left: 0;
+    }
+    &.next {
+      right: 0;
+    }
+  }
+  &.has-overflow > .stix-page-tabs > .mat-mdc-tab-header {
+    margin-inline: 48px;
+    .mat-mdc-tab-label-container {
+      mask-image: linear-gradient(
+        to right,
+        rgba(0, 0, 0, var(--left-alpha, 1)),
+        black 24px,
+        black calc(100% - 24px),
+        rgba(0, 0, 0, var(--right-alpha, 1))
+      );
+    }
+  }
+  &.more-left {
+    --left-alpha: 0.28;
+  }
+  &.more-right {
+    --right-alpha: 0.28;
+  }
+  @media (forced-colors: active) {
+    &.has-overflow
+      > .stix-page-tabs
+      > .mat-mdc-tab-header
+      .mat-mdc-tab-label-container {
+      mask-image: none;
+    }
+  }
+}
 .stix-page-tabs {
   .mat-mdc-tab-header {
     .dark & {
@@ -8,6 +48,17 @@
     }
     .light & {
       border-bottom: 1px solid colors.border-color(light) !important;
+    }
+  }
+  // Let the browser scroll the label strip rather than translating paged labels.
+  > .mat-mdc-tab-header .mat-mdc-tab-label-container {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    .mat-mdc-tab-list {
+      min-width: 100%;
+      width: max-content;
+      flex: none;
     }
   }
   .nav-tab-label {

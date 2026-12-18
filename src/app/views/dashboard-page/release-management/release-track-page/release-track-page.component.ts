@@ -47,6 +47,7 @@ import {
   MemberSyncStrategyType,
   ReleasePayload,
   ReleasePreviewFormat,
+  ExactEditRef,
   PublicationConfig,
   PublicationResolved,
   PublicationSource,
@@ -1639,11 +1640,13 @@ export class ReleaseTrackPageComponent implements OnInit, OnDestroy {
     return attackType ? `/${attackType}/${stixId}` : null;
   }
 
-  public promote(objectIds: string[]): void {
+  public promote(objectIds: (string | ExactEditRef)[]): void {
     if (!objectIds.length) return;
+    const expected = this.toIsoString(this.releaseTrack?.modified);
+    if (!expected) return;
     ++this.boardMutations;
     this.connector
-      .promoteCandidates(this.id, objectIds)
+      .promoteCandidates(this.id, objectIds, expected)
       .pipe(
         take(1),
         takeUntil(this.cancelRequests$),
@@ -1654,6 +1657,13 @@ export class ReleaseTrackPageComponent implements OnInit, OnDestroy {
           this.getReleaseTrack();
         },
         error: err => {
+          if (err.status === 409) {
+            this.snackbar.open(
+              'The board changed. Reload and compare before promoting.',
+              'Dismiss',
+              { duration: 10000 }
+            );
+          }
           console.error('Failed to promote candidates', err);
         },
       });
@@ -1661,13 +1671,13 @@ export class ReleaseTrackPageComponent implements OnInit, OnDestroy {
 
   public onPromoteAll(): void {
     if (!this.id || !this.releaseTrack) return;
-    const candidateIds: string[] = this.candidates
-      .map(c => c.object_ref)
+    const candidateIds = this.candidates
+      .map(c => c.displayed_edit ?? c.object_ref)
       .filter((r: any) => !!r);
     this.promote(candidateIds);
   }
 
-  public onPromote(candidateId: string): void {
+  public onPromote(candidateId: string | ExactEditRef): void {
     if (!this.id || !candidateId) return;
     this.promote([candidateId]);
   }
