@@ -108,7 +108,7 @@
             [ngClass]="tableColumns_settings.get(column)['classes']"
             (click)="rowClick(element)"
             [class.clickable]="
-              !config.clickBehavior || config.clickBehavior !== 'none'
+              config.clickBehavior !== 'none' || hasRelationshipDiff(element)
             ">
             <app-version-view
               *ngIf="tableColumns_settings.get(column)['display'] === 'version'"

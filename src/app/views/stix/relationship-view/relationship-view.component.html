@@ -47,9 +47,10 @@
           <app-property-diff
             [before]="previous?.source_name || ''"
             [after]="relationship.source_name"></app-property-diff>
-          <span class="text-deemphasis">{{
-            relationship.relationship_type
-          }}</span>
+          <app-property-diff
+            class="text-deemphasis"
+            [before]="previous?.relationship_type || ''"
+            [after]="relationship.relationship_type"></app-property-diff>
           <app-property-diff
             [before]="previous?.target_name || ''"
             [after]="relationship.target_name"></app-property-diff>
@@ -96,7 +97,10 @@
         [config]="{
           mode: config.mode,
           object: config.object,
-          field: 'source_ID',
+          field:
+            previous && previous.source_ref !== relationship.source_ref
+              ? 'source_ref'
+              : 'source_ID',
           label: 'source id',
         }"></app-string-property>
     </div>
@@ -107,7 +111,10 @@
         [config]="{
           mode: config.mode,
           object: config.object,
-          field: 'target_ID',
+          field:
+            previous && previous.target_ref !== relationship.target_ref
+              ? 'target_ref'
+              : 'target_ID',
           label: 'target id',
         }"></app-string-property>
     </div>
@@ -315,8 +322,18 @@
   </ng-container>
 
   <!-- subtechnique relationships do not support descriptions -->
-  <ng-container *ngIf="relationship.relationship_type !== 'subtechnique-of'">
-    <div class="row">
+  <ng-container
+    *ngIf="
+      relationship.relationship_type !== 'subtechnique-of' ||
+      config.mode === 'diff'
+    ">
+    <div
+      class="row"
+      *ngIf="
+        config.mode !== 'diff' ||
+        relationship.description ||
+        previous?.description
+      ">
       <div class="col">
         <!-- DESCRIPTION -->
         <app-descriptive-property
@@ -333,8 +350,10 @@
     <!-- EXTERNAL REFERENCES -->
     <div
       *ngIf="
-        relationship.external_references.list().length > 0 ||
-        previous?.external_references.list().length > 0
+        config.mode === 'diff'
+          ? relationship.external_references.externalReferences.size > 0 ||
+            previous?.external_references.externalReferences.size > 0
+          : relationship.external_references.list().length > 0
       ">
       <div class="row">
         <div class="col">

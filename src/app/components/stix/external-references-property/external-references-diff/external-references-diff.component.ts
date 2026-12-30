@@ -1,6 +1,10 @@
 import { Component, Input, OnInit } from '@angular/core';
+import {
+  ExternalReference,
+  ExternalReferences,
+} from 'src/app/classes/external-references';
+import { StixObject } from 'src/app/classes/stix/stix-object';
 import { ExternalReferencesPropertyConfig } from '../external-references-property.component';
-import { ExternalReference } from '@angular/compiler';
 
 @Component({
   selector: 'app-external-references-diff',
@@ -10,13 +14,6 @@ import { ExternalReference } from '@angular/compiler';
 })
 export class ExternalReferencesDiffComponent implements OnInit {
   @Input() public config: ExternalReferencesPropertyConfig;
-
-  public get current() {
-    return this.config.object[0]?.[this.config.referencesField].list() || [];
-  }
-  public get previous() {
-    return this.config.object[1]?.[this.config.referencesField].list() || [];
-  }
 
   public referenceDiffList: {
     beforeIndex: number;
@@ -29,11 +26,25 @@ export class ExternalReferencesDiffComponent implements OnInit {
     this.referenceDiffList = this.mergeReferences();
   }
 
+  private getReferences(
+    object: StixObject
+  ): [number, ExternalReference, string][] {
+    const references: ExternalReferences =
+      object?.[this.config.referencesField];
+    if (!references) return [];
+    if (object.type !== 'relationship') return references.list();
+
+    // The numbered list omits references without descriptions.
+    return references
+      .serialize()
+      .map((ref, index) => [index + 1, ref, ref.source_name]);
+  }
+
   public mergeReferences(): any[] {
     const merged = new Map();
 
-    // add before state to map
-    for (const item of this.current) {
+    // add after state to map
+    for (const item of this.getReferences(this.config.object[0])) {
       merged.set(item[2], {
         afterIndex: item[0], // reference index
         after: item[1], // reference description/url
@@ -42,8 +53,8 @@ export class ExternalReferencesDiffComponent implements OnInit {
       });
     }
 
-    // add after state to map
-    for (const item of this.previous) {
+    // add before state to map
+    for (const item of this.getReferences(this.config.object[1])) {
       if (merged.has(item[2])) {
         merged.get(item[2]).beforeIndex = item[0]; // reference index
         merged.get(item[2]).before = item[1]; // reference description/url
