@@ -7,6 +7,11 @@
         *ngFor="let reference of referenceDiffList"
         [value]="reference.afterIndex || reference.beforeIndex">
         <span>
+          <strong *ngIf="config.object[0]?.type === 'relationship'">
+            <app-property-diff
+              [before]="reference.before?.source_name || ''"
+              [after]="reference.after?.source_name || ''"></app-property-diff>
+          </strong>
           <app-property-diff
             [before]="reference.before?.description || ''"
             [after]="reference.after?.description || ''">

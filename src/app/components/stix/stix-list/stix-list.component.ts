@@ -14,6 +14,7 @@ import { animate, style, transition, trigger } from '@angular/animations';
 import { MatPaginator } from '@angular/material/paginator';
 import { SelectionModel } from '@angular/cdk/collections';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { fromEvent, Observable, of, Subscription } from 'rxjs';
 import {
@@ -34,6 +35,7 @@ import {
 import { AuthenticationService } from 'src/app/services/connectors/authentication/authentication.service';
 import { AddDialogComponent } from '../../add-dialog/add-dialog.component';
 import { Collection } from 'src/app/classes/stix/collection';
+import { Relationship } from 'src/app/classes/stix/relationship';
 import { logger } from 'src/app/utils/logger';
 import { StixTypeToAttackType } from 'src/app/utils/type-mappings';
 import { AttackType } from 'src/app/utils/types';
@@ -84,6 +86,7 @@ export class StixListComponent implements OnInit, AfterViewInit, OnDestroy {
   // search query
   public searchQuery = '';
   private searchSubscription: Subscription;
+  private relationshipHistory?: Subscription;
 
   // objects to render
   public data$: Observable<Paginated<StixObject>>;
@@ -160,7 +163,8 @@ export class StixListComponent implements OnInit, AfterViewInit, OnDestroy {
     public dialog: MatDialog,
     private restAPIConnectorService: RestApiConnectorService,
     private router: Router,
-    private authenticationService: AuthenticationService
+    private authenticationService: AuthenticationService,
+    private snackbar: MatSnackBar
   ) {}
 
   ngOnInit(): void {
@@ -631,6 +635,11 @@ export class StixListComponent implements OnInit, AfterViewInit, OnDestroy {
    * @param {StixObject} object of the row that was clicked
    */
   public rowClick(element: StixObject) {
+    this.relationshipHistory?.unsubscribe();
+    if (this.hasRelationshipDiff(element)) {
+      this.compareRelationship(element as Relationship);
+      return;
+    }
     if (this.config.clickBehavior == 'none') return;
 
     if (this.config.clickBehavior == 'dialog') {
@@ -1102,6 +1111,71 @@ export class StixListComponent implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  public hasRelationshipDiff(row: StixObject): boolean {
+    return this.isNewRelationship(row) || this.isChangedRelationship(row);
+  }
+
+  private compareRelationship(row: Relationship): void {
+    const baseline = new Date(this.config.relationshipAddedAfter);
+    const cutoff = this.config.relationshipCreatedBefore
+      ? new Date(this.config.relationshipCreatedBefore)
+      : row.modified;
+    const added = this.isNewRelationship(row);
+    // A staged or historical comparison can end before the latest list revision.
+    const needsEarlierRevision = row.modified > cutoff;
+    const history$ =
+      added && !needsEarlierRevision
+        ? of<Relationship[]>([])
+        : this.restAPIConnectorService.getRelationship(
+            row.stixID,
+            undefined,
+            'all'
+          );
+
+    this.relationshipHistory = history$.subscribe(versions => {
+      const newestFirst = [...versions].sort(
+        (a, b) => b.modified.getTime() - a.modified.getTime()
+      );
+      const current = needsEarlierRevision
+        ? newestFirst.find(version => version.modified <= cutoff)
+        : row;
+      const previous = added
+        ? undefined
+        : newestFirst.find(version => version.modified <= baseline);
+      if (!current || (!added && !previous)) {
+        this.snackbar.open(
+          'Unable to load the selected relationship versions.',
+          'dismiss'
+        );
+        return;
+      }
+
+      // History omits the display names and ATT&CK IDs supplied with list rows.
+      for (const version of [current, previous]) {
+        if (!version || version === row) continue;
+        if (!version.source_object && version.source_ref === row.source_ref) {
+          version.source_object = row.source_object;
+          version.source_ID = row.source_ID;
+        }
+        if (!version.target_object && version.target_ref === row.target_ref) {
+          version.target_object = row.target_object;
+          version.target_ID = row.target_ID;
+        }
+      }
+
+      this.dialog.open(StixDialogComponent, {
+        data: {
+          mode: 'diff',
+          object: [current, previous],
+          editable: false,
+          sidebarControl: 'disable',
+        },
+        maxHeight: '75vh',
+        autoFocus: false,
+      });
+    });
+  }
+
   private filterLocalObjects(
     objects: StixObject[],
     {
@@ -1237,6 +1311,7 @@ export class StixListComponent implements OnInit, AfterViewInit, OnDestroy {
     // prevent memory leaks
     if (this.searchSubscription) this.searchSubscription.unsubscribe();
     if (this.platformSubscription) this.platformSubscription.unsubscribe();
+    this.relationshipHistory?.unsubscribe();
   }
 
   /**
